@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Waloscan - Plateforme d'Audit de Sécurité & OSINT</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        /* Optimisations pour l'impression du Rapport PDF (window.print) */
+        @media print {
+            body { background: white !important; color: black !important; }
+            header, #scan-form-box, #live-feed-section, footer, #disclaimer-banner, .no-print {
+                display: none !important;
+            }
+            main { padding: 0 !important; min-h-screen: transparent !important; }
+            .bg-gray-800, .bg-gray-900\/50, .bg-gray-950 { background: #f3f4f6 !important; border: 1px solid #d1d5db !important; color: black !important; }
+            .text-white, .text-gray-100, .text-gray-200, .text-gray-300 { color: #111827 !important; }
+            .text-green-400, .text-green-500 { color: #16a34a !important; }
+            .text-red-500 { color: #dc2626 !important; }
+        }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans antialiased selection:bg-green-500 selection:text-gray-950">
+
+    <header class="relative min-h-screen flex flex-col justify-center items-center overflow-hidden border-b border-gray-800 px-4">
+        <div class="absolute inset-0 opacity-5 pointer-events-none bg-[linear-gradient(to_right,#808080_1px,transparent_1px),linear-gradient(to_bottom,#808080_1px,transparent_1px)] bg-[size:24px_24px]"></div>
+        <div class="absolute w-96 h-96 bg-green-500/10 rounded-full blur-3xl top-1/4 left-1/4 pointer-events-none"></div>
+
+        <div class="container mx-auto text-center max-w-4xl z-10 space-y-6">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-green-400 bg-green-500/10 rounded-full border border-green-500/20 font-mono tracking-wider uppercase animate-pulse">
+                🛡️ Version 2.5 - Growth Edition
+            </span>
+            <h1 class="text-5xl md:text-7xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-gray-100 via-green-400 to-gray-200">
+                Waloscan
+            </h1>
+            <p class="text-xl md:text-2xl font-bold text-gray-200 max-w-2xl mx-auto leading-relaxed">
+                Prenez le contrôle de votre surface d'attaque avant les cybercriminels.
+            </p>
+            <p class="text-base md:text-lg text-gray-400 max-w-2xl mx-auto">
+                Analyse de vulnérabilités applicatives, audit des ports réseau, détection de phishing sur les liens suspects et traque des fuites de données.
+            </p>
+            <div class="pt-6">
+                <a href="#scanner-section" class="inline-block px-8 py-4 bg-green-600 hover:bg-green-500 text-gray-950 font-extrabold rounded-lg shadow-[0_0_20px_rgba(34,197,94,0.3)] hover:shadow-[0_0_30px_rgba(34,197,94,0.5)] transition-all duration-300 transform hover:-translate-y-1 text-lg">
+                    Lancer un Audit Gratuit →
+                </a>
+            </div>
+        </div>
+    </header>
+
+
+    <main id="scanner-section" class="container mx-auto p-8 max-w-5xl py-24 min-h-screen">
+        
+        {% if alert_success %}
+        <div class="no-print bg-green-500/10 border border-green-500/30 p-4 rounded-xl max-w-xl mx-auto mb-6 text-center text-sm text-green-400">
+            ✅ Système de veille actif pour <strong>{{ alert_target }}</strong>. Vous recevrez une alerte en cas de nouvelle menace détectée.
+        </div>
+        {% endif %}
+
+        <h2 class="text-3xl font-bold text-center text-gray-200 mb-2">Console d'Analyse Éthique</h2>
+        <p class="text-center text-sm text-gray-400 mb-8">Entrez un domaine à auditer, une adresse mail fuyante, ou collez un lien suspect à évaluer.</p>
+        
+        <div id="scan-form-box" class="no-print bg-gray-800 p-6 rounded-xl shadow-2xl max-w-xl mx-auto mb-12 border border-gray-700">
+            <form method="POST" id="scan-form" class="flex flex-col sm:flex-row gap-4">
+                <input type="text" name="url" placeholder="exemple.com, contact@mail.com ou http://lien-bizarre.com" required 
+                       class="flex-1 px-4 py-3 bg-gray-900 rounded-lg text-white border border-gray-700 focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500 transition font-mono">
+                <button type="submit" id="submit-btn" class="bg-green-600 hover:bg-green-500 text-gray-950 px-8 py-3 rounded-lg font-black transition-all shadow-md cursor-pointer tracking-wide uppercase text-sm">
+                    Analyser
+                </button>
+            </form>
+
+            <div id="loader" class="hidden mt-6 text-center space-y-3">
+                <div class="inline-block w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full animate-spin"></div>
+                <p class="text-sm text-gray-400 font-mono animate-pulse">Inspection heuristique et corrélation de sécurité...</p>
+            </div>
+        </div>
+
+        {% if score is none %}
+        <div id="live-feed-section" class="no-print max-w-xl mx-auto mb-16 bg-gray-900/40 border border-gray-800 p-5 rounded-xl">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-purple-400 mb-4 flex items-center gap-1.5">🛰️ Activité Globale en Temps Réel</h3>
+            <div class="space-y-3">
+                {% for scan in recent_scans %}
+                <div class="flex items-center justify-between text-xs font-mono bg-gray-950/60 p-2.5 rounded border border-gray-900">
+                    <div class="flex items-center gap-2">
+                        {% if scan.type == "website" %}🌐{% elif scan.type == "link" %}🔗{% else %}✉️{% endif %}
+                        <span class="text-gray-300">{{ scan.target }}</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="{% if scan.score >= 80 %}text-green-500{% elif scan.score >= 50 %}text-yellow-500{% else %}text-red-500{% endif %} font-bold">
+                            Score : {{ scan.score }}%
+                        </span>
+                        <span class="text-gray-600 text-[10px] font-sans">{{ scan.time }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if score is not none %}
+            
+            <div class="hidden print:block mb-8 border-b-2 border-gray-300 pb-4">
+                <h1 class="text-3xl font-black">Rapport de Sécurité Officiel - Waloscan</h1>
+                <p class="text-sm text-gray-600 font-mono">Généré par l'infrastructure d'audit de l'Ir Ergil ILUNGA &bull; Cible : {{ target }}</p>
+            </div>
+
+            <div class="no-print mb-8 p-4 bg-gray-900/60 border border-gray-800 rounded-xl flex flex-col md:flex-row items-center justify-between gap-4 animate-fade-in">
+                <div>
+                    <h4 class="text-sm font-bold text-gray-200">🗂️ Actions sur le Rapport d'Audit</h4>
+                    <p class="text-xs text-gray-400">Exportez ce document d'ingénierie ou partagez votre score avec votre réseau.</p>
+                </div>
+                <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                    <button onclick="window.print()" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5">
+                        📄 Télécharger le Rapport (PDF)
+                    </button>
+                    <a href="https://www.linkedin.com/sharing/share-offsite/?url=https://ergililunga.tech" target="_blank" class="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                        💼 Partager sur LinkedIn
+                    </a>
+                    <a href="https://api.whatsapp.com/send?text=J'ai audité mon infrastructure sur Waloscan (Développé par l'Ir Ergil ILUNGA) et j'ai obtenu un score de {{ score }}%. Vérifiez la vôtre gratuitement ici : https://ergililunga.tech" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-gray-950 font-black rounded-lg text-xs transition flex items-center gap-1.5">
+                        💬 WhatsApp
+                    </a>
+                </div>
+            </div>
+
+            {% if input_type == "email" %}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-gray-800 p-6 rounded-xl text-center border border-gray-700">
+                    <h2 class="text-lg font-bold mb-4 text-gray-400 uppercase tracking-wider">Vitalité Numérique</h2>
+                    <div class="text-6xl font-black {% if score > 70 %}text-green-500{% else %}text-red-500{% endif %}">{{ score }}%</div>
+                    <p class="text-xs text-gray-400 mt-3 font-mono break-all bg-gray-900 p-2 rounded">{{ target }}</p>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-xl shadow-lg col-span-2 border border-gray-700 flex flex-col justify-center">
+                    <h2 class="text-2xl font-bold text-yellow-500 mb-2 flex items-center gap-2">🗃️ Brèches Identifiées</h2>
+                    <p class="text-gray-300 text-lg">Cette identité numérique a été compromise dans <span class="text-red-500 font-extrabold text-2xl font-mono">{{ breaches_count }}</span> incident(s) public(s).</p>
+                </div>
+            </div>
+
+            {% elif input_type == "link" %}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-gray-800 p-6 rounded-xl text-center border border-gray-700">
+                    <h2 class="text-lg font-bold mb-4 text-gray-400 uppercase tracking-wider">Fiabilité du Lien</h2>
+                    <div class="text-6xl font-black {% if score > 79 %}text-green-500{% elif score > 49 %}text-yellow-500{% else %}text-red-500{% endif %}">{{ score }}%</div>
+                    <p class="text-[10px] text-gray-400 mt-3 font-mono break-all bg-gray-900 p-2 rounded">{{ target }}</p>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-xl col-span-2 border border-gray-700 flex flex-col justify-center">
+                    {% if score < 60 %}
+                        <h2 class="text-2xl font-bold text-red-500 mb-2">🚨 DANGER : Lien Suspect Detecté</h2>
+                        <p class="text-gray-300 text-sm">Notre moteur heuristique a intercepté de forts indices d'**hameçonnage (Phishing)**. Ne cliquez pas.</p>
+                    {% else %}
+                        <h2 class="text-2xl font-bold text-green-500 mb-2">✅ Analyse Heuristique Neutre</h2>
+                        <p class="text-gray-300 text-sm">Aucune anomalie d'imitation n'a été détectée par nos dictionnaires de substitution visuelle.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% else %}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-gray-800 p-6 rounded-xl text-center border border-gray-700">
+                    <h2 class="text-lg font-bold mb-4 text-gray-400 uppercase tracking-wider">Score Global</h2>
+                    <div class="text-6xl font-black {% if score > 75 %}text-green-500{% elif score > 40 %}text-yellow-500{% else %}text-red-500{% endif %}">{{ score }}%</div>
+                    <p class="text-xs text-gray-400 mt-3 font-mono break-all bg-gray-900 p-2 rounded">{{ target }}</p>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-xl col-span-2 border border-gray-700">
+                    <h2 class="text-xl font-bold mb-4 text-orange-400">🔌 Infrastructure Ports</h2>
+                    {% if ports %}
+                        <div class="flex gap-2 flex-wrap">
+                            {% for port in ports %}
+                                <span class="bg-red-950/80 text-red-300 px-3 py-1.5 rounded-md text-xs font-mono border border-red-700/50">PORT {{ port }} : OUVERT</span>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-green-400 text-sm bg-green-500/5 p-3 rounded border border-green-500/20">Aucun port d'administration publiquement exposé détecté.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if score >= 90 %}
+            <div class="no-print mt-8 p-6 bg-gradient-to-r from-gray-900 to-purple-950/40 border border-purple-500/30 rounded-xl">
+                <h3 class="text-lg font-bold text-purple-400 mb-1 flex items-center gap-2">🥇 Badge de Certification Obtenu !</h3>
+                <p class="text-xs text-gray-300 mb-4">Votre niveau de sécurité est excellent. Copiez ce code HTML pour afficher fièrement votre certification sur votre site.</p>
+                
+                <div class="bg-gray-950 p-3 rounded border border-gray-800 font-mono text-[11px] text-green-400 select-all overflow-x-auto">
+                    {% if input_type == "website" %}
+                    &lt;div style="padding:12px; background:#030712; border:2px solid #22c55e; border-radius:8px; font-family:sans-serif; width:fit-content; color:#f3f4f6"&gt;&lt;span style="color:#22c55e"&gt;🥇 Securisé à {{ score }}%&lt;/span&gt; par Waloscan&lt;/div&gt;
+                    {% elif input_type == "link" %}
+                    &lt;div style="padding:12px; background:#030712; border:2px solid #3b82f6; border-radius:8px; font-family:sans-serif; width:fit-content; color:#f3f4f6"&gt;&lt;span style="color:#3b82f6"&gt;🛡️ Lien Neutre Vérifié&lt;/span&gt; via Waloscan&lt;/div&gt;
+                    {% else %}
+                    &lt;div style="padding:12px; background:#030712; border:2px solid #a855f7; border-radius:8px; font-family:sans-serif; width:fit-content; color:#f3f4f6"&gt;&lt;span style="color:#a855f7"&gt;🔒 Identité 100% Protégée&lt;/span&gt; Waloscan&lt;/div&gt;
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="mt-8 bg-gray-800 p-6 rounded-xl border border-gray-700">
+                <h2 class="text-2xl font-black mb-4 text-red-400">🛑 Menaces Identifiées & Actions Requises</h2>
+                {% if vulnerabilities %}
+                    <div class="space-y-4">
+                        {% for vuln in vulnerabilities %}
+                            <div class="border-l-4 border-red-500 bg-gray-900/40 p-4 rounded-r-lg border border-y-gray-700 border-r-gray-700">
+                                <h3 class="text-base font-extrabold text-red-300">{{ vuln.type }}</h3>
+                                <p class="text-sm text-gray-300 my-1.5"><strong>Diagnostic :</strong> {{ vuln.detail }}</p>
+                                <p class="text-green-400 text-xs mt-3 bg-gray-950 p-3 rounded-md border border-gray-800 font-mono">
+                                    <strong class="text-green-300 font-sans block text-sm mb-1">💡 Guide de Remédiation :</strong> {{ vuln.solution }}
+                                </p>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-green-400 font-extrabold bg-green-500/5 p-4 rounded-lg border border-green-500/20 text-center">🛡️ Félicitations ! Aucun indicateur de danger de surface n'est détecté.</p>
+                {% endif %}
+            </div>
+
+            <div class="no-print mt-8 bg-gray-900/80 border border-gray-800 p-6 rounded-xl max-w-2xl mx-auto text-center space-y-4">
+                <div class="space-y-1">
+                    <h3 class="text-base font-bold text-gray-200">🕵️ Protéger continuellement cette cible ?</h3>
+                    <p class="text-xs text-gray-400">Inscrivez-vous pour activer la veille automatisée. Nous vous alerterons au moindre signal de fuite.</p>
+                </div>
+                <form method="POST" class="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+                    <input type="hidden" name="alert_target" value="{{ target }}">
+                    <input type="email" name="alert_email" placeholder="Votre adresse e-mail d'alerte" required 
+                           class="flex-1 px-4 py-2.5 bg-gray-950 rounded-lg text-xs border border-gray-800 focus:outline-none focus:border-purple-500">
+                    <button type="submit" class="px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-bold text-xs uppercase tracking-wider cursor-pointer transition">
+                        Activer la Veille
+                    </button>
+                </form>
+            </div>
+
+        {% endif %}
+    </main>
+
+    <footer class="bg-gray-950 py-12 border-t border-gray-900 text-center font-mono text-xs text-gray-500 mb-24 md:mb-16">
+        <div class="container mx-auto max-w-3xl space-y-4 px-4">
+            <div>
+                <p class="text-gray-400 text-sm font-sans font-semibold">&copy; 2026 Waloscan. Tous droits réservés.</p>
+                <p class="text-xs">Propriété intellectuelle et ingénierie par <span class="text-green-400 font-bold font-sans">Ir Ergil ILUNGA</span>.</p>
+            </div>
+            <div class="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 pt-2 text-gray-400 font-sans">
+                <a href="https://ergililunga.tech" target="_blank" class="hover:text-green-400 transition">🌐 ergililunga.tech</a>
+                <a href="mailto:contact@ergililunga.tech" class="hover:text-green-400 transition">✉️ contact@ergililunga.tech</a>
+                <a href="https://wa.me/243978912228" target="_blank" class="hover:text-green-400 transition text-green-500 font-semibold">💬 WhatsApp</a>
+            </div>
+        </div>
+    </footer>
+
+    <div id="disclaimer-banner" class="hidden fixed bottom-0 left-0 right-0 z-50 p-4 bg-gray-900/95 backdrop-blur-md border-t border-yellow-600/40 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] transition-all duration-500">
+        <div class="container mx-auto max-w-5xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex-1 space-y-1">
+                <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-yellow-500 tracking-wider font-mono">⚖️ Avertissement Légal (Disclaimer)</span>
+                <p class="text-xs text-gray-300 leading-relaxed font-sans">
+                    Cet outil est développé exclusivement à des fins éducatives, de recherche et d'audit éthique de surface. L'analyse des vulnérabilités se cantonne à des requêtes non intrusives. L'utilisateur est seul responsable de l'usage fait de cette plateforme vis-à-vis des législations en vigueur sur l'accès non autorisé aux systèmes informatiques.
+                </p>
+            </div>
+            <div class="w-full md:w-auto flex justify-end">
+                <button id="close-disclaimer-btn" class="w-full md:w-auto px-5 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-950 font-bold rounded-md text-xs tracking-wider uppercase font-sans transition-all cursor-pointer">
+                    Accepter et Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('scan-form').addEventListener('submit', function() {
+            document.getElementById('submit-btn').classList.add('hidden');
+            document.getElementById('loader').classList.remove('hidden');
+            document.getElementById('loader').scrollIntoView({ behavior: 'smooth' });
+        });
+
+        document.addEventListener("DOMContentLoaded", function() {
+            const banner = document.getElementById('disclaimer-banner');
+            const closeBtn = document.getElementById('close-disclaimer-btn');
+            if (!localStorage.getItem('waloscan_disclaimer_accepted')) {
+                banner.classList.remove('hidden');
+            }
+            closeBtn.addEventListener('click', function() {
+                banner.classList.add('translate-y-full');
+                localStorage.setItem('waloscan_disclaimer_accepted', 'true');
+                setTimeout(() => { banner.classList.add('hidden'); }, 500);
+            });
+        });
+    </script>
+</body>
+</html>

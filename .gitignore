@@ -1,0 +1,14 @@
+# Environnement virtuel Python
+.venv/
+venv/
+ENV/
+__pycache__/
+*.pyc
+
+# Variables d'environnement / Clés secrètes
+.env
+*.secret
+
+# Fichiers système de l'IDE
+.vscode/
+.idea/

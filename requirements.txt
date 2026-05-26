@@ -1,0 +1,16 @@
+# ==============================================================================
+# WebSecAudit - Dépendances du Projet
+# Auteur: Ir Ergil ILUNGA (contact@ergililunga.tech)
+# ==============================================================================
+
+# Framework Web principal pour l'interface utilisateur
+Flask==3.0.3
+
+# Bibliothèque pour effectuer des requêtes HTTP (scans de ports, requêtes web, injections)
+requests==2.32.3
+
+# Analyseur de code HTML pour parser les formulaires et les éléments des pages web
+beautifulsoup4==4.12.3
+
+# Parser XML/HTML performant (souvent requis en tâche de fond par BeautifulSoup)
+lxml==5.2.2
